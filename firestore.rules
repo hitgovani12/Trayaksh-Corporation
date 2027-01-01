@@ -1,0 +1,83 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function userExists() {
+      return isSignedIn() && exists(/databases/$(database)/documents/users/$(request.auth.uid));
+    }
+
+    function userDoc() {
+      return get(/databases/$(database)/documents/users/$(request.auth.uid)).data;
+    }
+
+    function isAdmin() {
+      return userExists() && userDoc().role == 'admin' && userDoc().active == true;
+    }
+
+    function isActiveStaff() {
+      return userExists() && userDoc().role == 'staff' && userDoc().active == true;
+    }
+
+    function setupComplete() {
+      return exists(/databases/$(database)/documents/app_meta/setup);
+    }
+
+    // One-time initial Admin lock document
+    match /app_meta/setup {
+      allow read: if true;
+      allow create: if isSignedIn() && !setupComplete();
+      allow update, delete: if isAdmin();
+    }
+
+    // Custom PDF Header/Footer branding (Admin only)
+    match /app_meta/pdf_settings {
+      allow read, write: if isAdmin();
+    }
+
+    // App Theme preference (Readable on load, editable ONLY by Admin)
+    match /app_meta/app_theme {
+      allow read: if true;
+      allow write: if isAdmin();
+    }
+
+    // User accounts & per-staff permission switches
+    match /users/{uid} {
+      allow read: if isAdmin() || (isSignedIn() && request.auth.uid == uid);
+      allow create: if isAdmin()
+        || (isSignedIn()
+            && request.auth.uid == uid
+            && !setupComplete()
+            && request.resource.data.role == 'admin'
+            && request.resource.data.active == true);
+      allow update, delete: if isAdmin();
+    }
+
+    // Party Directory: Stores ONLY party names (ZERO rupee balances stored here)
+    // Safe for active staff to pick a party name without seeing any amounts.
+    match /parties/{partyId} {
+      allow read: if isAdmin() || isActiveStaff();
+      allow create: if isAdmin()
+        || (isActiveStaff() && userDoc().permissions.addNewParty == true);
+      allow update, delete: if isAdmin();
+    }
+
+    // Financial Ledger Entries: STRICTLY INVISIBLE TO STAFF (read blocked server-side)
+    match /transactions/{txId} {
+      allow read, update, delete: if isAdmin();
+      allow create: if isAdmin()
+        || (isActiveStaff()
+            && request.resource.data.enteredByUid == request.auth.uid
+            && request.resource.data.amount is number
+            && request.resource.data.amount > 0
+            && (
+              (request.resource.data.type == 'credit' && userDoc().permissions.addCredit == true) ||
+              (request.resource.data.type == 'debit'  && userDoc().permissions.addDebit  == true) ||
+              (request.resource.data.type == 'mtm'    && userDoc().permissions.addMtm    == true)
+            ));
+    }
+  }
+}
