@@ -1,4 +1,4 @@
-# Trayaksh Corporation — v3 (Complete Live Deployment Package)
+# Trayaksh Corporation — (Complete Live Deployment Package)
 
 A mobile-responsive, GitHub Pages-ready PWA built for **Trayaksh Corporation**, powered by **Firebase Firestore (100% Free Spark Plan)** with **Mobile Number + Password** login, strict Admin/Staff security, **Single-Panel Accordion toggles**, **10 Admin Themes**, **2.5-second Welcome Splash Screen**, and **Customizable WhatsApp PDF Export**.
 
