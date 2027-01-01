@@ -1,0 +1,896 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="mono">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="theme-color" id="meta-theme-color" content="#000000" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <title>Trayaksh Corporation — Party Ledger</title>
+  <link rel="manifest" href="./manifest.json" />
+  <link rel="icon" type="image/png" href="./icons/icon-192.png" />
+  <link rel="apple-touch-icon" href="./icons/icon-192.png" />
+
+  <!-- Fonts: Inter (Clean UI) + Great Vibes (Fancy Footer & Splash Font) -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Great+Vibes&family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+
+  <!-- jsPDF & AutoTable for WhatsApp PDF Export -->
+  <script src="https://cdn.jsdelivr.net/npm/jspdf@2.5.1/dist/jspdf.umd.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/jspdf-autotable@3.8.2/dist/jspdf.plugin.autotable.min.js"></script>
+
+  <link rel="stylesheet" href="./styles.css" />
+  <!-- Apply saved theme instantly before paint -->
+  <script>
+    (function () {
+      try {
+        var saved = localStorage.getItem('trayaksh_corp_theme_v3');
+        if (saved) document.documentElement.setAttribute('data-theme', saved);
+      } catch (e) {}
+    })();
+  </script>
+</head>
+<body>
+  <!-- =========================================================
+       WELCOME SPLASH SCREEN (Auto-dismisses reliably in 2.5s)
+       ========================================================= -->
+  <div id="splash-screen" class="splash-screen" role="status" aria-label="Welcome to Trayaksh Corporation">
+    <div class="splash-center">
+      <div class="splash-icon-ring">
+        <img src="./icons/icon-192.png" alt="Trayaksh Corporation App Icon" class="splash-icon" />
+      </div>
+      <p class="splash-welcome-tag">Welcome to</p>
+      <h1 class="splash-title">Trayaksh Corporation</h1>
+      <p class="splash-sub">Date-Wise Party Ledger &amp; MTM Register</p>
+      <div class="splash-progress-track">
+        <div class="splash-progress-fill"></div>
+      </div>
+    </div>
+    <div class="splash-footer">
+      <span class="splash-dev-label">Developed by:</span>
+      <span class="splash-fancy-author">Hit Govani</span>
+    </div>
+  </div>
+  <!-- Guaranteed fail-safe splash dismissal (independent of network/Firebase) -->
+  <script>
+    (function () {
+      var splash = document.getElementById('splash-screen');
+      if (!splash) return;
+      var dismissed = false;
+      function closeSplash() {
+        if (dismissed) return;
+        dismissed = true;
+        splash.classList.add('splash-fade-out');
+        setTimeout(function () {
+          splash.style.display = 'none';
+        }, 380);
+      }
+      setTimeout(closeSplash, 2500);
+      splash.addEventListener('click', closeSplash);
+    })();
+  </script>
+
+  <!-- Toast Notification -->
+  <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
+
+  <!-- =========================================================
+       AUTH SCREEN (Mobile Number + Password)
+       ========================================================= -->
+  <section id="auth-screen" class="auth-wrapper">
+    <div class="auth-card">
+      <div class="brand-badge">TC</div>
+      <h1 class="brand-title">Trayaksh Corporation</h1>
+      <p class="brand-subtitle">Date-Wise Party Ledger &amp; MTM Register</p>
+
+      <div id="firebase-status-banner" class="status-banner hidden"></div>
+
+      <!-- Mode Tabs: Login vs First-Time Admin Setup -->
+      <div class="auth-tabs" id="auth-tabs">
+        <button type="button" class="tab-btn active" data-auth-tab="login">Sign In</button>
+        <button type="button" class="tab-btn" data-auth-tab="setup" id="tab-setup-btn">Admin Setup</button>
+      </div>
+
+      <!-- Sign In Form -->
+      <form id="login-form" class="auth-form">
+        <div class="field">
+          <label for="login-mobile">Mobile Number (10 digits)</label>
+          <input type="tel" id="login-mobile" inputmode="numeric" pattern="[0-9]{10}" maxlength="10" placeholder="e.g. 9876543210" required autocomplete="username" />
+        </div>
+        <div class="field">
+          <label for="login-password">Password</label>
+          <div class="pwd-wrap">
+            <input type="password" id="login-password" minlength="6" placeholder="Enter password" required autocomplete="current-password" />
+            <button type="button" class="eye-btn" data-toggle-pwd="login-password" aria-label="Show password">Show</button>
+          </div>
+        </div>
+        <button type="submit" class="btn btn-primary btn-full" id="login-submit-btn">Login</button>
+      </form>
+
+      <!-- First-Time Admin Setup Form -->
+      <form id="setup-form" class="auth-form hidden">
+        <p class="helper-note">Create the master <strong>Admin</strong> account once. After setup, only Admin can add staff accounts.</p>
+        <div class="field">
+          <label for="setup-name">Admin Name</label>
+          <input type="text" id="setup-name" placeholder="e.g. Hit Govani" required />
+        </div>
+        <div class="field">
+          <label for="setup-mobile">Admin Mobile Number (10 digits)</label>
+          <input type="tel" id="setup-mobile" inputmode="numeric" pattern="[0-9]{10}" maxlength="10" placeholder="10-digit mobile number" required />
+        </div>
+        <div class="field">
+          <label for="setup-password">Create Password (min 6 chars)</label>
+          <div class="pwd-wrap">
+            <input type="password" id="setup-password" minlength="6" placeholder="Strong password" required />
+            <button type="button" class="eye-btn" data-toggle-pwd="setup-password" aria-label="Show password">Show</button>
+          </div>
+        </div>
+        <button type="submit" class="btn btn-primary btn-full" id="setup-submit-btn">Register Master Admin</button>
+      </form>
+
+      <!-- Optional Local Demo Preview -->
+      <div class="demo-divider"><span>OR</span></div>
+      <div class="demo-box">
+        <button type="button" class="btn btn-outline btn-full" id="enter-demo-admin-btn">Preview Demo Mode (Admin)</button>
+        <button type="button" class="btn btn-ghost btn-full" id="enter-demo-staff-btn">Preview Demo Mode (Staff — Blind Entry)</button>
+        <p class="tiny-note">Demo mode runs locally in your browser so you can test before connecting Firebase.</p>
+      </div>
+    </div>
+
+    <footer class="app-footer">
+      <span class="footer-label">Developed by:</span>
+      <span class="fancy-author">Hit Govani</span>
+    </footer>
+  </section>
+
+  <!-- =========================================================
+       MAIN APP SHELL (Admin or Staff)
+       ========================================================= -->
+  <div id="app-shell" class="app-shell hidden">
+    <!-- Top Header -->
+    <header class="top-header">
+      <div class="header-left">
+        <div class="mini-logo">TC</div>
+        <div>
+          <h1 class="header-title">Trayaksh Corporation</h1>
+          <div class="header-meta">
+            <span id="user-role-badge" class="role-badge">ADMIN</span>
+            <span id="user-name-label" class="user-label"></span>
+            <span id="storage-mode-badge" class="mode-pill">CLOUD</span>
+          </div>
+        </div>
+      </div>
+      <div class="header-actions">
+        <button type="button" id="header-themes-btn" class="btn btn-sm btn-outline hidden">Themes (10)</button>
+        <button type="button" id="install-pwa-btn" class="btn btn-sm btn-outline hidden">Install</button>
+        <button type="button" id="logout-btn" class="btn btn-sm btn-outline">Logout</button>
+      </div>
+    </header>
+
+    <!-- =======================================================
+         ADMIN WORKSPACE
+         ======================================================= -->
+    <main id="admin-view" class="main-container hidden">
+      <!-- Date Bar -->
+      <section class="card date-card">
+        <div class="date-row">
+          <label for="admin-date" class="date-label">Working Date</label>
+          <div class="date-controls">
+            <button type="button" class="icon-btn" id="prev-day-btn" title="Previous Day">&larr;</button>
+            <input type="date" id="admin-date" class="date-input" />
+            <button type="button" class="icon-btn" id="next-day-btn" title="Next Day">&rarr;</button>
+            <button type="button" class="btn btn-sm btn-outline" id="today-btn">Today</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- MAIN ENTRY CARD -->
+      <section class="card ledger-entry-card">
+        <div class="card-head">
+          <h2>Party Entry &amp; MTM Calculator</h2>
+          <div class="segmented" id="party-mode-toggle">
+            <button type="button" class="seg-btn active" data-mode="old">OLD Party</button>
+            <button type="button" class="seg-btn" data-mode="new">New Party</button>
+          </div>
+        </div>
+
+        <!-- Party Selection / Creation -->
+        <div class="field" id="old-party-wrap">
+          <label for="admin-party-select">Party Name (Existing)</label>
+          <select id="admin-party-select">
+            <option value="">-- Select Party --</option>
+          </select>
+        </div>
+
+        <div class="field hidden" id="new-party-wrap">
+          <label for="admin-new-party-name">New Party Name</label>
+          <input type="text" id="admin-new-party-name" placeholder="Enter new party name..." />
+        </div>
+
+        <!-- Auto-Fetched Previous Day Carry-Forward Info -->
+        <div class="carry-strip" id="carry-strip">
+          <div>
+            <span class="strip-k">Prev Day Clear Bal &rarr; Opening Cr</span>
+            <strong id="calc-opening">₹0.00</strong>
+          </div>
+          <div>
+            <span class="strip-k">Already Saved Today (Cr / Dr)</span>
+            <strong id="calc-today-saved">Cr ₹0 | Dr ₹0</strong>
+          </div>
+        </div>
+
+        <!-- Entry Inputs -->
+        <div class="grid-3">
+          <div class="field">
+            <label for="entry-credit">Add Credit (₹)</label>
+            <input type="number" id="entry-credit" min="0" step="0.01" placeholder="0" inputmode="decimal" />
+          </div>
+          <div class="field">
+            <label for="entry-debit">Minus Debit (₹)</label>
+            <input type="number" id="entry-debit" min="0" step="0.01" placeholder="0" inputmode="decimal" />
+          </div>
+          <div class="field">
+            <label for="entry-mtm">Minus MTM (₹) <span class="tag-unsaved">Unsaved</span></label>
+            <input type="number" id="entry-mtm" min="0" step="0.01" placeholder="0" inputmode="decimal" />
+          </div>
+        </div>
+
+        <div class="field">
+          <label for="entry-note">Remark / Note (Optional)</label>
+          <input type="text" id="entry-note" placeholder="Optional note for this transaction..." />
+        </div>
+
+        <!-- Live Calculation Summary Box -->
+        <div class="calc-box">
+          <div class="calc-line">
+            <span>Credit Total (Opening + Credit)</span>
+            <strong id="live-credit-total" class="num-credit">₹0.00</strong>
+          </div>
+          <div class="calc-line">
+            <span>Minus Debit</span>
+            <strong id="live-debit-total" class="num-debit">- ₹0.00</strong>
+          </div>
+          <div class="calc-line highlight-saved">
+            <span>Saved Clear Balance <small>(Carries to Next Day Credit)</small></span>
+            <strong id="live-saved-clear">₹0.00</strong>
+          </div>
+          <div class="calc-line mtm-line">
+            <span>Minus MTM <small>(Only display — does NOT update saved balance)</small></span>
+            <strong id="live-mtm-val" class="num-mtm">- ₹0.00</strong>
+          </div>
+          <div class="calc-line highlight-unsaved">
+            <span>Clear Balance After MTM <span class="tag-unsaved">UNSAVED</span></span>
+            <strong id="live-after-mtm">₹0.00</strong>
+          </div>
+        </div>
+
+        <div class="action-row">
+          <button type="button" class="btn btn-primary" id="save-entry-btn">Save Credit / Debit</button>
+          <button type="button" class="btn btn-outline" id="open-selected-ledger-btn">View All Days</button>
+          <button type="button" class="btn btn-outline" id="quick-pdf-btn">WhatsApp PDF</button>
+        </div>
+      </section>
+
+      <!-- =====================================================
+           SINGLE-PANEL TOGGLE BAR (Only ONE Panel Shows at a Time)
+           ===================================================== -->
+      <section class="toggle-bar" aria-label="Admin Section Controls">
+        <button type="button" class="toggle-btn" data-toggle-panel="panel-all-parties" aria-expanded="false">
+          <span class="t-title">Show All Parties</span>
+          <span class="t-state">Show</span>
+        </button>
+        <button type="button" class="toggle-btn" data-toggle-panel="panel-update-party" aria-expanded="false">
+          <span class="t-title">Update Party Name</span>
+          <span class="t-state">Show</span>
+        </button>
+        <button type="button" class="toggle-btn" data-toggle-panel="panel-export-pdf" aria-expanded="false">
+          <span class="t-title">Export / WhatsApp PDF</span>
+          <span class="t-state">Show</span>
+        </button>
+        <button type="button" class="toggle-btn" data-toggle-panel="panel-pdf-customize" aria-expanded="false">
+          <span class="t-title">PDF Customize</span>
+          <span class="t-state">Show</span>
+        </button>
+        <button type="button" class="toggle-btn" data-toggle-panel="panel-manage-staff" aria-expanded="false">
+          <span class="t-title">Staff &amp; Admin Users</span>
+          <span class="t-state">Show</span>
+        </button>
+        <button type="button" class="toggle-btn" data-toggle-panel="panel-themes" aria-expanded="false">
+          <span class="t-title">App Themes (10)</span>
+          <span class="t-state">Show</span>
+        </button>
+        <button type="button" class="toggle-btn toggle-span-full" data-toggle-panel="panel-admin-security" aria-expanded="false">
+          <span class="t-title">Change Admin Password &amp; Profile</span>
+          <span class="t-state">Show</span>
+        </button>
+      </section>
+
+      <!-- PANEL 1: SHOW ALL PARTIES -->
+      <section id="panel-all-parties" class="card collapsible-panel hidden">
+        <div class="card-head">
+          <h2>All Parties Summary (<span id="all-parties-date-lbl"></span>)</h2>
+          <span id="all-parties-count" class="count-pill">0 Parties</span>
+        </div>
+        <div class="field">
+          <input type="search" id="search-parties-input" placeholder="Search party name..." />
+        </div>
+        <div class="kpi-strip" id="all-parties-kpis">
+          <div class="kpi-card">
+            <span>Total Credit</span>
+            <strong id="kpi-total-cr" class="num-credit">₹0</strong>
+          </div>
+          <div class="kpi-card">
+            <span>Total Debit</span>
+            <strong id="kpi-total-dr" class="num-debit">₹0</strong>
+          </div>
+          <div class="kpi-card">
+            <span>Total Clear Balance</span>
+            <strong id="kpi-total-clear">₹0</strong>
+          </div>
+        </div>
+        <div class="table-wrap">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>Party Name</th>
+                <th class="num">Opening Cr</th>
+                <th class="num">Today Cr</th>
+                <th class="num">Today Dr</th>
+                <th class="num">Clear Bal</th>
+                <th class="num">MTM (Unsaved)</th>
+                <th>Actions</th>
+              </tr>
+            </thead>
+            <tbody id="all-parties-tbody">
+              <tr><td colspan="7" class="empty-cell">No parties yet.</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- PANEL 2: UPDATE PARTY NAME -->
+      <section id="panel-update-party" class="card collapsible-panel hidden">
+        <div class="card-head">
+          <h2>Update Party Name &amp; Quick Adjust</h2>
+        </div>
+        <div class="field">
+          <label for="upd-party-select">Select Party</label>
+          <select id="upd-party-select">
+            <option value="">-- Select Party --</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="upd-rename-input">Edit / Rename Party Name</label>
+          <div class="inline-action">
+            <input type="text" id="upd-rename-input" placeholder="New party name" />
+            <button type="button" class="btn btn-primary btn-sm" id="upd-rename-btn">Rename</button>
+          </div>
+        </div>
+        <div class="grid-2">
+          <div class="field">
+            <label for="upd-add-credit">Add Credit (₹)</label>
+            <input type="number" id="upd-add-credit" min="0" step="0.01" placeholder="0" inputmode="decimal" />
+          </div>
+          <div class="field">
+            <label for="upd-add-debit">Add Debit (₹)</label>
+            <input type="number" id="upd-add-debit" min="0" step="0.01" placeholder="0" inputmode="decimal" />
+          </div>
+        </div>
+        <div class="calc-box compact">
+          <div class="calc-line">
+            <span>Current Clear Balance (Credit - Debit)</span>
+            <strong id="upd-current-clear">₹0.00</strong>
+          </div>
+          <div class="calc-line highlight-saved">
+            <span>Updated Clear Balance Preview</span>
+            <strong id="upd-preview-clear">₹0.00</strong>
+          </div>
+        </div>
+        <div class="action-row">
+          <button type="button" class="btn btn-primary" id="upd-save-tx-btn">Apply Credit / Debit</button>
+          <button type="button" class="btn btn-danger-outline" id="upd-delete-party-btn">Delete Party</button>
+        </div>
+      </section>
+
+      <!-- PANEL 3: EXPORT / WHATSAPP PDF -->
+      <section id="panel-export-pdf" class="card collapsible-panel hidden">
+        <div class="card-head">
+          <h2>Export &amp; Share WhatsApp PDF</h2>
+          <button type="button" class="btn btn-sm btn-outline" id="jump-to-pdf-customize">Customize Header / Footer</button>
+        </div>
+        <div class="grid-2">
+          <div class="field">
+            <label for="pdf-party-select">Select Party</label>
+            <select id="pdf-party-select">
+              <option value="">-- Select Party --</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="pdf-scope-select">Report Scope</label>
+            <select id="pdf-scope-select">
+              <option value="all_days">All Dates (Complete Party Ledger)</option>
+              <option value="single_day">Selected Date Summary Only</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="field">
+          <label>Select PDF Format</label>
+          <div class="radio-cards">
+            <label class="radio-card">
+              <input type="radio" name="pdf-mode" value="non_mtm" checked />
+              <div>
+                <strong>Non-MTM PDF</strong>
+                <small>Shows Credit, Debit &amp; Clear Balance only (Hides MTM)</small>
+              </div>
+            </label>
+            <label class="radio-card">
+              <input type="radio" name="pdf-mode" value="mtm" />
+              <div>
+                <strong>MTM PDF</strong>
+                <small>Includes MTM deduction &amp; After-MTM Unsaved Balance</small>
+              </div>
+            </label>
+          </div>
+        </div>
+
+        <div class="field hidden" id="pdf-custom-mtm-wrap">
+          <label for="pdf-custom-mtm">MTM Amount to Show in PDF (₹ — Optional Override)</label>
+          <input type="number" id="pdf-custom-mtm" min="0" step="0.01" placeholder="Auto-uses today's MTM or type custom amount" inputmode="decimal" />
+        </div>
+
+        <div class="action-row">
+          <button type="button" class="btn btn-whatsapp" id="share-whatsapp-pdf-btn">Share PDF on WhatsApp</button>
+          <button type="button" class="btn btn-outline" id="download-pdf-btn">Download PDF</button>
+        </div>
+        <p class="tiny-note">On mobile phones, tapping "Share PDF on WhatsApp" opens the share sheet with the PDF attached directly. On desktop, it downloads the PDF and opens WhatsApp Web with the summary ready.</p>
+      </section>
+
+      <!-- PANEL 4: PDF CUSTOMIZE -->
+      <section id="panel-pdf-customize" class="card collapsible-panel hidden">
+        <div class="card-head">
+          <h2>PDF Customize (Header &amp; Footer Setup)</h2>
+          <span class="count-pill">Editable</span>
+        </div>
+        <p class="helper-note">Edit your company details below and choose for <strong>each item</strong> whether it appears in the <strong>PDF Header</strong>, <strong>PDF Footer</strong>, or stays <strong>Hidden</strong>.</p>
+
+        <div class="field">
+          <label for="pdf-cfg-theme">PDF Header Style</label>
+          <select id="pdf-cfg-theme">
+            <option value="dark">Black Executive Banner (High Contrast)</option>
+            <option value="light">Clean White Letterhead (Ink-Saving Print)</option>
+          </select>
+        </div>
+
+        <div class="pdf-cfg-row logo-cfg-row">
+          <div class="pdf-cfg-input">
+            <label for="pdf-cfg-logo-input">Company Logo (PNG / JPG)</label>
+            <div class="logo-upload-bar">
+              <div class="logo-preview-box" id="pdf-logo-preview-box">
+                <span class="tiny-note" id="pdf-logo-placeholder">No Logo</span>
+                <img id="pdf-logo-preview-img" class="hidden" alt="Company Logo Preview" />
+              </div>
+              <div class="logo-upload-actions">
+                <input type="file" id="pdf-cfg-logo-input" accept="image/*" class="file-input" />
+                <button type="button" class="btn btn-sm btn-danger-outline hidden" id="pdf-logo-remove-btn">Remove Logo</button>
+              </div>
+            </div>
+          </div>
+          <div class="pdf-cfg-pos">
+            <label for="pdf-pos-logo">Show In</label>
+            <select id="pdf-pos-logo">
+              <option value="header">Header</option>
+              <option value="footer">Footer</option>
+              <option value="hide">Hide</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="pdf-cfg-list">
+          <div class="pdf-cfg-row">
+            <div class="pdf-cfg-input">
+              <label for="pdf-cfg-companyName">Company Name</label>
+              <input type="text" id="pdf-cfg-companyName" placeholder="Trayaksh Corporation" />
+            </div>
+            <div class="pdf-cfg-pos">
+              <label for="pdf-pos-companyName">Show In</label>
+              <select id="pdf-pos-companyName">
+                <option value="header">Header</option>
+                <option value="footer">Footer</option>
+                <option value="hide">Hide</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="pdf-cfg-row">
+            <div class="pdf-cfg-input">
+              <label for="pdf-cfg-tagline">Business Tagline / Subtitle (Optional)</label>
+              <input type="text" id="pdf-cfg-tagline" placeholder="e.g. Wholesale &amp; Trading House" />
+            </div>
+            <div class="pdf-cfg-pos">
+              <label for="pdf-pos-tagline">Show In</label>
+              <select id="pdf-pos-tagline">
+                <option value="header">Header</option>
+                <option value="footer">Footer</option>
+                <option value="hide">Hide</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="pdf-cfg-row">
+            <div class="pdf-cfg-input">
+              <label for="pdf-cfg-address">Company Address</label>
+              <textarea id="pdf-cfg-address" rows="2" placeholder="Shop / Office No., Street, City, State, PIN"></textarea>
+            </div>
+            <div class="pdf-cfg-pos">
+              <label for="pdf-pos-address">Show In</label>
+              <select id="pdf-pos-address">
+                <option value="header">Header</option>
+                <option value="footer">Footer</option>
+                <option value="hide">Hide</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="pdf-cfg-row">
+            <div class="pdf-cfg-input">
+              <label for="pdf-cfg-contact">Contact Number</label>
+              <input type="text" id="pdf-cfg-contact" placeholder="e.g. +91 98765 43210" />
+            </div>
+            <div class="pdf-cfg-pos">
+              <label for="pdf-pos-contact">Show In</label>
+              <select id="pdf-pos-contact">
+                <option value="header">Header</option>
+                <option value="footer">Footer</option>
+                <option value="hide">Hide</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="pdf-cfg-row">
+            <div class="pdf-cfg-input">
+              <label for="pdf-cfg-email">Email / Website (Optional)</label>
+              <input type="text" id="pdf-cfg-email" placeholder="e.g. info@trayakshcorp.com" />
+            </div>
+            <div class="pdf-cfg-pos">
+              <label for="pdf-pos-email">Show In</label>
+              <select id="pdf-pos-email">
+                <option value="header">Header</option>
+                <option value="footer">Footer</option>
+                <option value="hide">Hide</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="pdf-cfg-row">
+            <div class="pdf-cfg-input">
+              <label for="pdf-cfg-gst">GST Number (GSTIN)</label>
+              <input type="text" id="pdf-cfg-gst" placeholder="e.g. 24ABCDE1234F1Z5" style="text-transform:uppercase;" />
+            </div>
+            <div class="pdf-cfg-pos">
+              <label for="pdf-pos-gst">Show In</label>
+              <select id="pdf-pos-gst">
+                <option value="header">Header</option>
+                <option value="footer">Footer</option>
+                <option value="hide">Hide</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="pdf-cfg-row">
+            <div class="pdf-cfg-input">
+              <label for="pdf-cfg-note">Extra Note / Bank / Terms (Optional)</label>
+              <input type="text" id="pdf-cfg-note" placeholder="e.g. Subject to Ahmedabad Jurisdiction | Thank you!" />
+            </div>
+            <div class="pdf-cfg-pos">
+              <label for="pdf-pos-note">Show In</label>
+              <select id="pdf-pos-note">
+                <option value="header">Header</option>
+                <option value="footer">Footer</option>
+                <option value="hide">Hide</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="pdf-cfg-row">
+            <div class="pdf-cfg-input">
+              <label for="pdf-cfg-devCredit">Developer Credit Line</label>
+              <input type="text" id="pdf-cfg-devCredit" placeholder="Developed by: Hit Govani" />
+            </div>
+            <div class="pdf-cfg-pos">
+              <label for="pdf-pos-devCredit">Show In</label>
+              <select id="pdf-pos-devCredit">
+                <option value="header">Header</option>
+                <option value="footer">Footer</option>
+                <option value="hide">Hide</option>
+              </select>
+            </div>
+          </div>
+        </div>
+
+        <div class="pdf-layout-summary" id="pdf-layout-summary">
+          <div>
+            <span class="strip-k">Active in PDF Header</span>
+            <strong id="summary-header-items">—</strong>
+          </div>
+          <div>
+            <span class="strip-k">Active in PDF Footer</span>
+            <strong id="summary-footer-items">—</strong>
+          </div>
+        </div>
+
+        <div class="action-row">
+          <button type="button" class="btn btn-primary" id="save-pdf-cfg-btn">Save PDF Settings</button>
+          <button type="button" class="btn btn-outline" id="preview-sample-pdf-btn">Preview Sample PDF</button>
+          <button type="button" class="btn btn-ghost" id="reset-pdf-cfg-btn">Reset Defaults</button>
+        </div>
+      </section>
+
+      <!-- PANEL 5: MANAGE STAFF & ADMIN USERS -->
+      <section id="panel-manage-staff" class="card collapsible-panel hidden">
+        <div class="card-head">
+          <h2>Manage Staff &amp; Admin Users</h2>
+          <span class="count-pill" id="users-total-pill">Users</span>
+        </div>
+        <p class="helper-note">Create new <strong>Staff</strong> (blind entry only) or <strong>Admin</strong> (full access) accounts. You can also promote any Staff member to Admin or switch an Admin back to Staff anytime.</p>
+
+        <form id="add-staff-form" class="sub-box">
+          <h3>Create New User Account</h3>
+          <div class="grid-2">
+            <div class="field">
+              <label for="staff-name">Full Name</label>
+              <input type="text" id="staff-name" placeholder="e.g. Rajesh" required />
+            </div>
+            <div class="field">
+              <label for="staff-role-select">Account Role</label>
+              <select id="staff-role-select">
+                <option value="staff">Staff (Blind Entry — Data Hidden)</option>
+                <option value="admin">Admin (Full Access)</option>
+              </select>
+            </div>
+          </div>
+          <div class="grid-2">
+            <div class="field">
+              <label for="staff-mobile">Mobile Number (10 digits)</label>
+              <input type="tel" id="staff-mobile" inputmode="numeric" pattern="[0-9]{10}" maxlength="10" placeholder="9876543210" required />
+            </div>
+            <div class="field">
+              <label for="staff-password">Password (min 6 chars)</label>
+              <input type="text" id="staff-password" minlength="6" placeholder="Create password" required />
+            </div>
+          </div>
+
+          <div class="perm-grid" id="new-user-perm-grid">
+            <label class="check-pill"><input type="checkbox" id="perm-credit" checked /> <span>Allow Add Credit</span></label>
+            <label class="check-pill"><input type="checkbox" id="perm-debit" checked /> <span>Allow Add Debit</span></label>
+            <label class="check-pill"><input type="checkbox" id="perm-mtm" /> <span>Allow Add MTM</span></label>
+            <label class="check-pill"><input type="checkbox" id="perm-new-party" /> <span>Allow Add New Party</span></label>
+          </div>
+
+          <div class="info-strip hidden" id="new-user-admin-note">
+            <strong>Admin Role Selected:</strong> This user will have full access to all party balances, date-wise ledgers, PDF customization, themes, and user management.
+          </div>
+
+          <button type="submit" class="btn btn-primary" id="create-staff-btn">Add User Account</button>
+        </form>
+
+        <div class="staff-list-section" style="margin-bottom:18px;">
+          <h3>Admin Accounts</h3>
+          <div id="admin-list-container" class="staff-cards">
+            <p class="empty-cell">Loading admins...</p>
+          </div>
+        </div>
+
+        <div class="staff-list-section">
+          <h3>Staff Accounts &amp; Permission Switches</h3>
+          <div id="staff-list-container" class="staff-cards">
+            <p class="empty-cell">No staff members added yet.</p>
+          </div>
+        </div>
+      </section>
+
+      <!-- PANEL 6: APP THEMES (10 BUILT-IN THEMES — ADMIN ONLY) -->
+      <section id="panel-themes" class="card collapsible-panel hidden">
+        <div class="card-head">
+          <h2>App Themes — 10 Built-In Styles</h2>
+          <span class="count-pill" id="active-theme-pill">Classic Mono</span>
+        </div>
+        <p class="helper-note">Only <strong>Admin</strong> can view and change the app theme. Tap any of the 10 themes below to apply instantly and save across your devices.</p>
+        <div id="theme-grid" class="theme-grid"></div>
+      </section>
+
+      <!-- PANEL 7: CHANGE ADMIN PASSWORD & PROFILE -->
+      <section id="panel-admin-security" class="card collapsible-panel hidden">
+        <div class="card-head">
+          <h2>Admin Password &amp; Profile</h2>
+          <span class="count-pill" id="sec-mobile-pill">Mobile</span>
+        </div>
+
+        <form id="admin-profile-form" class="sub-box">
+          <h3>Update My Display Name</h3>
+          <div class="inline-action">
+            <input type="text" id="sec-admin-name" placeholder="Admin Display Name" required />
+            <button type="submit" class="btn btn-primary btn-sm" id="sec-save-name-btn">Save Name</button>
+          </div>
+        </form>
+
+        <form id="change-password-form" class="sub-box" style="margin-bottom:0;">
+          <h3>Change My Login Password</h3>
+          <p class="helper-note">Updates your Firebase login password immediately without opening Firebase Console.</p>
+          <div class="field">
+            <label for="sec-current-pwd">Current Password</label>
+            <div class="pwd-wrap">
+              <input type="password" id="sec-current-pwd" minlength="6" placeholder="Enter current password" required autocomplete="current-password" />
+              <button type="button" class="eye-btn" data-toggle-pwd="sec-current-pwd" aria-label="Show password">Show</button>
+            </div>
+          </div>
+          <div class="grid-2">
+            <div class="field">
+              <label for="sec-new-pwd">New Password (min 6 chars)</label>
+              <div class="pwd-wrap">
+                <input type="password" id="sec-new-pwd" minlength="6" placeholder="Enter new password" required autocomplete="new-password" />
+                <button type="button" class="eye-btn" data-toggle-pwd="sec-new-pwd" aria-label="Show password">Show</button>
+              </div>
+            </div>
+            <div class="field">
+              <label for="sec-confirm-pwd">Confirm New Password</label>
+              <div class="pwd-wrap">
+                <input type="password" id="sec-confirm-pwd" minlength="6" placeholder="Re-enter new password" required autocomplete="new-password" />
+                <button type="button" class="eye-btn" data-toggle-pwd="sec-confirm-pwd" aria-label="Show password">Show</button>
+              </div>
+            </div>
+          </div>
+          <button type="submit" class="btn btn-primary" id="sec-change-pwd-btn">Update Password</button>
+          <p class="tiny-note">Tip: Want to switch to a different mobile number? Open <strong>Staff &amp; Admin Users</strong> to add your new mobile number as an Admin, log in with it, and then disable your old Admin account.</p>
+        </form>
+      </section>
+    </main>
+
+    <!-- =======================================================
+         STAFF WORKSPACE (BLIND ENTRY ONLY — ZERO DATA SHOWN)
+         ======================================================= -->
+    <main id="staff-view" class="main-container hidden">
+      <section class="card" id="staff-disabled-card" style="display:none;">
+        <h2>Access Disabled</h2>
+        <p class="helper-note">Your staff access is currently turned off by the Admin. Please contact the Trayaksh Corporation Admin.</p>
+      </section>
+
+      <section class="card" id="staff-entry-card">
+        <div class="card-head">
+          <h2>Staff Daily Entry</h2>
+          <span class="role-badge">DATA HIDDEN</span>
+        </div>
+        <p class="helper-note">Submit authorized entries below. Party balances and history are restricted to Admin only.</p>
+
+        <form id="staff-entry-form">
+          <div class="field">
+            <label for="staff-date">Date</label>
+            <input type="date" id="staff-date" required />
+          </div>
+
+          <!-- Party Selector: OLD vs New (New only if Admin enabled addNewParty) -->
+          <div class="segmented hidden" id="staff-party-mode-toggle" style="margin-bottom:12px;">
+            <button type="button" class="seg-btn active" data-smode="old">Existing Party</button>
+            <button type="button" class="seg-btn" data-smode="new">New Party</button>
+          </div>
+
+          <div class="field" id="staff-old-party-wrap">
+            <label for="staff-party-select">Select Party Name</label>
+            <select id="staff-party-select">
+              <option value="">-- Select Party --</option>
+            </select>
+          </div>
+
+          <div class="field hidden" id="staff-new-party-wrap">
+            <label for="staff-new-party-name">New Party Name</label>
+            <input type="text" id="staff-new-party-name" placeholder="Enter new party name" />
+          </div>
+
+          <div id="staff-no-perms-msg" class="status-banner hidden">
+            Admin has not enabled Credit, Debit, or MTM permissions for your account.
+          </div>
+
+          <div class="grid-3" id="staff-fields-grid">
+            <div class="field hidden" id="staff-credit-field">
+              <label for="staff-credit-input">Add Credit (₹)</label>
+              <input type="number" id="staff-credit-input" min="0" step="0.01" placeholder="0" inputmode="decimal" />
+            </div>
+            <div class="field hidden" id="staff-debit-field">
+              <label for="staff-debit-input">Add Debit (₹)</label>
+              <input type="number" id="staff-debit-input" min="0" step="0.01" placeholder="0" inputmode="decimal" />
+            </div>
+            <div class="field hidden" id="staff-mtm-field">
+              <label for="staff-mtm-input">Add MTM (₹)</label>
+              <input type="number" id="staff-mtm-input" min="0" step="0.01" placeholder="0" inputmode="decimal" />
+            </div>
+          </div>
+
+          <div class="field">
+            <label for="staff-note-input">Remark / Note (Optional)</label>
+            <input type="text" id="staff-note-input" placeholder="Optional remark" />
+          </div>
+
+          <button type="submit" class="btn btn-primary btn-full" id="staff-submit-btn">Submit Entry</button>
+        </form>
+      </section>
+    </main>
+
+    <!-- Persistent Branded Footer -->
+    <footer class="app-footer">
+      <span class="footer-label">Developed by:</span>
+      <span class="fancy-author">Hit Govani</span>
+    </footer>
+  </div>
+
+  <!-- =========================================================
+       PARTY ALL-DAYS LEDGER MODAL (Admin Only)
+       ========================================================= -->
+  <div id="ledger-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true">
+    <div class="modal-sheet">
+      <div class="modal-head">
+        <div>
+          <h2 id="modal-party-title">Party Ledger</h2>
+          <p class="tiny-note">Complete date-wise Credit, Debit &amp; Carried-Forward Clear Balance</p>
+        </div>
+        <button type="button" class="icon-btn" id="close-ledger-modal" aria-label="Close">&times;</button>
+      </div>
+
+      <div class="kpi-strip">
+        <div class="kpi-card">
+          <span>Total Credits</span>
+          <strong id="modal-total-cr" class="num-credit">₹0</strong>
+        </div>
+        <div class="kpi-card">
+          <span>Total Debits</span>
+          <strong id="modal-total-dr" class="num-debit">₹0</strong>
+        </div>
+        <div class="kpi-card">
+          <span>Available Clear Bal</span>
+          <strong id="modal-clear-bal">₹0</strong>
+        </div>
+      </div>
+
+      <div class="action-row" style="margin-bottom:14px;">
+        <button type="button" class="btn btn-whatsapp btn-sm" id="modal-share-nonmtm">WhatsApp PDF (Non-MTM)</button>
+        <button type="button" class="btn btn-outline btn-sm" id="modal-share-mtm">WhatsApp PDF (With MTM)</button>
+      </div>
+
+      <h3 class="sub-heading">Day-Wise Balance Statement</h3>
+      <div class="table-wrap">
+        <table class="data-table">
+          <thead>
+            <tr>
+              <th>Date</th>
+              <th class="num">Prev Bal (Cr)</th>
+              <th class="num">Added Cr</th>
+              <th class="num">Credit Total</th>
+              <th class="num">Debit</th>
+              <th class="num">Clear Bal</th>
+              <th class="num">MTM (Unsaved)</th>
+            </tr>
+          </thead>
+          <tbody id="modal-daily-tbody"></tbody>
+        </table>
+      </div>
+
+      <h3 class="sub-heading" style="margin-top:18px;">Individual Entry Log (Includes Staff Entries)</h3>
+      <div class="table-wrap">
+        <table class="data-table">
+          <thead>
+            <tr>
+              <th>Date</th>
+              <th>Type</th>
+              <th class="num">Amount</th>
+              <th>By / Note</th>
+              <th>Action</th>
+            </tr>
+          </thead>
+          <tbody id="modal-tx-tbody"></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <script type="module" src="./app.js"></script>
+</body>
+</html>
